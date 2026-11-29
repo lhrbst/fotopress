@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fotopress</title>
+<meta name="theme-color" content="#111214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fotopress">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#111214;--card:#1c1d21;--line:#2c2e34;--ink:#f3f3f1;--mute:#9a9ca3;--acc:#ffcc33;--ok:#7ddc8a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 12px) max(16px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 110px) max(16px,env(safe-area-inset-left))}
+main{max-width:640px;margin:0 auto}
+h1{font-size:34px;line-height:1.05;margin:8px 0 4px;letter-spacing:-.02em}
+h1 span{color:var(--acc)}
+.sub{color:var(--mute);margin:0 0 18px;font-size:15px}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px dashed var(--line);border-radius:20px;padding:28px 16px;text-align:center;cursor:pointer;background:var(--card)}
+.drop b{font-size:18px}.drop small{color:var(--mute)}
+.drop svg{width:44px;height:44px;color:var(--acc)}
+input[type=file]{display:none}
+.panel{background:var(--card);border-radius:20px;padding:4px 16px;margin-top:14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.row label{font-weight:600}
+.seg{display:flex;background:#0c0d0f;border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:none;color:var(--mute);font:600 14px/1 inherit;padding:9px 11px;border-radius:8px;min-height:36px}
+.seg button.on{background:#34363d;color:var(--ink)}
+.seg button:disabled{opacity:.3}
+select{font:16px inherit;background:#0c0d0f;color:var(--ink);border:0;border-radius:10px;padding:9px 12px;min-height:40px}
+.q{flex:1;display:flex;align-items:center;gap:10px;max-width:260px}
+input[type=range]{flex:1;accent-color:var(--acc);height:32px}
+.qv{font-variant-numeric:tabular-nums;width:3.2em;text-align:right;color:var(--acc);font-weight:700}
+.hint{color:var(--mute);font-size:13px;margin:8px 4px 0}
+.list{margin-top:16px;display:grid;gap:10px}
+.item{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border-radius:16px;padding:10px}
+.item img{width:64px;height:64px;object-fit:cover;border-radius:10px;background:#000}
+.nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.meta{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.save{font-weight:700;color:var(--ok)}
+.save.bad{color:#ff8a7a}
+.ib{border:0;background:#2c2e34;color:var(--ink);border-radius:12px;width:44px;height:44px;display:grid;place-items:center}
+.ib svg{width:20px;height:20px}
+.sum{display:flex;justify-content:space-between;color:var(--mute);font-size:14px;margin:18px 4px 0}
+.sum b{color:var(--ink)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 12px);background:linear-gradient(transparent,var(--bg) 30%);display:flex;gap:10px;justify-content:center}
+.bar button{flex:1;max-width:310px;border:0;border-radius:16px;min-height:54px;font:700 17px/1 inherit}
+.go{background:var(--acc);color:#1a1400}
+.sec{background:#2c2e34;color:var(--ink)}
+.bar button:disabled{opacity:.35}
+.empty{color:var(--mute);text-align:center;padding:24px 0 0;font-size:14px}
+.spin{width:22px;height:22px;border:3px solid #444;border-top-color:var(--acc);border-radius:50%;animation:r .8s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;flex-direction:column;padding:20px;z-index:9}
+.modal.on{display:flex}
+.modal img{max-width:100%;max-height:72vh;border-radius:12px}
+.modal p{color:var(--mute);text-align:center;font-size:14px}
+.modal button{margin-top:8px}
+button:focus-visible,select:focus-visible,.drop:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Foto<span>press</span></h1>
+  <p class="sub">Fotos komprimieren und umwandeln – alles passiert auf deinem iPhone, nichts wird hochgeladen.</p>
+
+  <label class="drop" for="pick" tabindex="0" id="dropzone">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>
+    <b>Fotos auswählen</b>
+    <small>HEIC, JPEG, PNG, WebP … mehrere auf einmal möglich</small>
+  </label>
+  <input type="file" id="pick" accept="image/*" multiple>
+
+  <div class="panel">
+    <div class="row"><label>Format</label>
+      <div class="seg" id="fmt">
+        <button data-v="image/jpeg" class="on">JPEG</button>
+        <button data-v="image/webp">WebP</button>
+        <button data-v="image/png">PNG</button>
+      </div>
+    </div>
+    <div class="row" id="qrow"><label for="q">Qualität</label>
+      <div class="q"><input type="range" id="q" min="10" max="100" step="5" value="75"><span class="qv" id="qv">75 %</span></div>
+    </div>
+    <div class="row"><label for="max">Max. Größe</label>
+      <select id="max">
+        <option value="0">Original</option>
+        <option value="4032">4032 px</option>
+        <option value="3000">3000 px</option>
+        <option value="2048" selected>2048 px</option>
+        <option value="1600">1600 px</option>
+        <option value="1280">1280 px</option>
+        <option value="1080">1080 px</option>
+        <option value="800">800 px</option>
+      </select>
+    </div>
+  </div>
+  <p class="hint" id="hint">Längste Seite wird verkleinert. Standortdaten (EXIF) werden automatisch entfernt.</p>
+
+  <div class="list" id="list"></div>
+  <p class="empty" id="empty">Noch keine Fotos ausgewählt.</p>
+  <div class="sum" id="sum" hidden><span>Vorher <b id="sb"></b></span><span>Nachher <b id="sa"></b></span><span>Gespart <b id="ss"></b></span></div>
+</main>
+
+<div class="bar">
+  <button class="go" id="run" disabled>Umwandeln</button>
+  <button class="sec" id="all" disabled>Alle sichern</button>
+</div>
+
+<div class="modal" id="modal">
+  <img id="mimg" alt="">
+  <p>Bild gedrückt halten → „Zu Fotos hinzufügen“</p>
+  <button class="sec" id="mclose" style="min-height:48px;border:0;border-radius:14px;padding:0 28px;font:700 16px inherit;color:var(--ink);background:#2c2e34">Schließen</button>
+</div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const MAX_AREA = 16777216; // iOS Safari Canvas-Limit
+let fmt = 'image/jpeg', items = [];
+
+const fmtKB = b => b < 1048576 ? (b/1024).toFixed(0)+' KB' : (b/1048576).toFixed(2).replace('.',',')+' MB';
+const ext = t => ({'image/jpeg':'jpg','image/webp':'webp','image/png':'png'})[t];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+
+// WebP-Encoding testen (ältere iOS-Versionen können es nicht)
+const c0 = document.createElement('canvas'); c0.width = c0.height = 2;
+if (!c0.toDataURL('image/webp').startsWith('data:image/webp')) {
+  const b = document.querySelector('#fmt [data-v="image/webp"]');
+  b.disabled = true; b.title = 'Dein iOS kann kein WebP erzeugen';
+}
+
+$('#fmt').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  document.querySelectorAll('#fmt button').forEach(x => x.classList.toggle('on', x === b));
+  fmt = b.dataset.v;
+  $('#qrow').style.display = fmt === 'image/png' ? 'none' : '';
+  save(); markDirty();
+});
+$('#q').addEventListener('input', () => { $('#qv').textContent = $('#q').value + ' %'; save(); markDirty(); });
+$('#max').addEventListener('change', () => { save(); markDirty(); });
+$('#dropzone').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#pick').click(); } });
+
+function save(){ try{ localStorage.setItem('fp', JSON.stringify({fmt, q:$('#q').value, max:$('#max').value})) }catch(e){} }
+try{
+  const s = JSON.parse(localStorage.getItem('fp')||'null');
+  if (s){ $('#q').value = s.q; $('#qv').textContent = s.q+' %'; $('#max').value = s.max;
+    const b = document.querySelector(`#fmt [data-v="${s.fmt}"]`); if (b && !b.disabled) b.click(); }
+}catch(e){}
+
+$('#pick').addEventListener('change', e => {
+  for (const f of e.target.files) items.push({ file:f, url:URL.createObjectURL(f), out:null, busy:false });
+  e.target.value = '';
+  render(); $('#run').disabled = !items.length;
+});
+
+function markDirty(){ items.forEach(i => { if (i.out) { URL.revokeObjectURL(i.outUrl); i.out = null; } }); render(); }
+
+async function decode(file){
+  try { return await createImageBitmap(file, { imageOrientation:'from-image' }); }
+  catch(e){
+    const img = new Image(); img.src = URL.createObjectURL(file);
+    await img.decode(); return img;
+  }
+}
+
+async function convert(it){
+  const src = await decode(it.file);
+  let w = src.width, h = src.height;
+  const max = +$('#max').value;
+  let s = max ? Math.min(1, max / Math.max(w, h)) : 1;
+  if (w*h*s*s > MAX_AREA) s = Math.sqrt(MAX_AREA / (w*h));
+  const W = Math.round(w*s), H = Math.round(h*s);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  if (fmt === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0,0,W,H); } // Transparenz → weiß
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(src, 0, 0, W, H);
+  if (src.close) src.close();
+  const blob = await new Promise(r => c.toBlob(r, fmt, $('#q').value / 100));
+  c.width = c.height = 0; // Speicher freigeben (wichtig auf iOS)
+  const base = it.file.name.replace(/\.[^.]+$/, '') || 'foto';
+  it.out = new File([blob], `${base}.${ext(fmt)}`, { type: fmt });
+  it.outUrl = URL.createObjectURL(it.out);
+  it.dim = `${W}×${H}`;
+}
+
+$('#run').addEventListener('click', async () => {
+  $('#run').disabled = true; $('#run').textContent = 'Arbeite …';
+  for (const it of items) {
+    if (it.out) continue;
+    it.busy = true; render();
+    try { await convert(it); } catch(e) { it.err = true; }
+    it.busy = false; render();
+  }
+  $('#run').textContent = 'Umwandeln'; $('#run').disabled = false;
+});
+
+async function share(files){
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files }); return; } catch(e) { if (e.name === 'AbortError') return; }
+  }
+  if (files.length === 1) { $('#mimg').src = URL.createObjectURL(files[0]); $('#modal').classList.add('on'); return; }
+  for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }
+}
+$('#all').addEventListener('click', () => share(items.filter(i => i.out).map(i => i.out)));
+$('#mclose').addEventListener('click', () => $('#modal').classList.remove('on'));
+
+$('#list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const i = +b.dataset.i;
+  if (b.dataset.a === 'del') { URL.revokeObjectURL(items[i].url); items.splice(i, 1); render(); $('#run').disabled = !items.length; }
+  else if (items[i].out) share([items[i].out]);
+});
+
+const icShare = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6"/></svg>';
+const icDel = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+function render(){
+  $('#empty').hidden = !!items.length;
+  $('#list').innerHTML = items.map((it, i) => {
+    let meta = fmtKB(it.file.size), right;
+    if (it.busy) right = '<div class="spin"></div>';
+    else if (it.out) {
+      const p = Math.round((1 - it.out.size / it.file.size) * 100);
+      meta = `${fmtKB(it.file.size)} → ${fmtKB(it.out.size)} · ${it.dim} · <span class="save ${p<0?'bad':''}">${p>=0?'−':'+'}${Math.abs(p)} %</span>`;
+      right = `<button class="ib" data-i="${i}" data-a="share" aria-label="Sichern">${icShare}</button>`;
+    } else {
+      if (it.err) meta += ' · <span class="save bad">Fehler</span>';
+      right = `<button class="ib" data-i="${i}" data-a="del" aria-label="Entfernen">${icDel}</button>`;
+    }
+    return `<div class="item"><img src="${it.out ? it.outUrl : it.url}" alt=""><div><div class="nm">${esc(it.out ? it.out.name : it.file.name)}</div><div class="meta">${meta}</div></div>${right}</div>`;
+  }).join('');
+  const done = items.filter(i => i.out);
+  $('#all').disabled = !done.length;
+  $('#sum').hidden = !done.length;
+  if (done.length) {
+    const a = done.reduce((s,i)=>s+i.file.size,0), b = done.reduce((s,i)=>s+i.out.size,0);
+    $('#sb').textContent = fmtKB(a); $('#sa').textContent = fmtKB(b);
+    $('#ss').textContent = Math.round((1-b/a)*100) + ' %';
+  }
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
