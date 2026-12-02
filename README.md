@@ -1,6 +1,6 @@
 # Fotopress
 
-PWA zum Komprimieren und Umwandeln von Fotos (JPEG / WebP / PNG) und zum Komprimieren von PDFs – läuft komplett lokal im Browser, auch offline.
+PWA zum Komprimieren und Umwandeln von Fotos (JPEG / WebP / PNG) , Fotos als PDF (einzeln oder zusammengefasst) und zum Komprimieren von PDFs – läuft komplett lokal im Browser, auch offline.
 
 **App:** https://lhrbst.github.io/fotopress/
 

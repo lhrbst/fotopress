@@ -56,6 +56,7 @@ h2{font-size:13px;font-weight:600;color:var(--mute);margin:22px 4px 6px}
 .go{background:var(--acc);color:#1a1400}
 .sec{background:#2c2e34;color:var(--ink)}
 .bar button:disabled{opacity:.35}
+.ver{color:#55575e;font-size:13px;text-align:center;margin-top:28px}
 .empty{color:var(--mute);text-align:center;padding:24px 0 0;font-size:14px}
 .spin{width:22px;height:22px;border:3px solid #444;border-top-color:var(--acc);border-radius:50%;animation:r .8s linear infinite}
 @keyframes r{to{transform:rotate(360deg)}}
@@ -87,6 +88,13 @@ button:focus-visible,select:focus-visible,.drop:focus-visible{outline:3px solid 
         <button data-v="image/jpeg" class="on">JPEG</button>
         <button data-v="image/webp">WebP</button>
         <button data-v="image/png">PNG</button>
+        <button data-v="application/pdf">PDF</button>
+      </div>
+    </div>
+    <div class="row" id="mrow" style="display:none"><label>Mehrere Fotos</label>
+      <div class="seg" id="merge">
+        <button data-v="1" class="on">Eine PDF</button>
+        <button data-v="0">Einzeln</button>
       </div>
     </div>
     <div class="row" id="qrow"><label for="q">Qualität</label>
@@ -122,6 +130,7 @@ button:focus-visible,select:focus-visible,.drop:focus-visible{outline:3px solid 
   <div class="list" id="list"></div>
   <p class="empty" id="empty">Noch nichts ausgewählt.</p>
   <div class="sum" id="sum" hidden><span>Vorher <b id="sb"></b></span><span>Nachher <b id="sa"></b></span><span>Gespart <b id="ss"></b></span></div>
+  <p class="ver">Version 4</p>
 </main>
 
 <div class="bar">
@@ -139,7 +148,7 @@ button:focus-visible,select:focus-visible,.drop:focus-visible{outline:3px solid 
 {
 const $ = s => document.querySelector(s);
 const MAX_AREA = 16777216; // iOS Safari Canvas-Limit
-let fmt = 'image/jpeg', plvl = 'mittel', items = [];
+let fmt = 'image/jpeg', plvl = 'mittel', merge = true, items = [];
 // PDF-Stufen: Auflösung (dpi) und JPEG-Qualität der neu gerenderten Seiten
 const PDF_LVL = {
   stark:  { dpi: 96,  q: .5,  txt: 'Stark: 96 dpi – kleinste Datei, für Bildschirm und Mail.' },
@@ -151,7 +160,7 @@ const setHint = () => { $('#phint').textContent = PDF_LVL[plvl].txt + ' Seiten w
 setHint();
 
 const fmtKB = b => b < 1048576 ? (b/1024).toFixed(0)+' KB' : (b/1048576).toFixed(2).replace('.',',')+' MB';
-const ext = t => ({'image/jpeg':'jpg','image/webp':'webp','image/png':'png'})[t];
+const ext = t => ({'image/jpeg':'jpg','image/webp':'webp','image/png':'png','application/pdf':'pdf'})[t];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 
 // WebP-Encoding testen (ältere iOS-Versionen können es nicht)
@@ -166,10 +175,18 @@ $('#fmt').addEventListener('click', e => {
   document.querySelectorAll('#fmt button').forEach(x => x.classList.toggle('on', x === b));
   fmt = b.dataset.v;
   $('#qrow').style.display = fmt === 'image/png' ? 'none' : '';
+  $('#mrow').style.display = fmt === 'application/pdf' ? '' : 'none';
+  $('#all').textContent = fmt === 'application/pdf' && merge ? 'Als eine PDF sichern' : 'Alle sichern';
   save(); markDirty('img');
 });
 $('#q').addEventListener('input', () => { $('#qv').textContent = $('#q').value + ' %'; save(); markDirty('img'); });
 $('#max').addEventListener('change', () => { save(); markDirty('img'); });
+$('#merge').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#merge button').forEach(x => x.classList.toggle('on', x === b));
+  merge = b.dataset.v === '1'; save();
+  $('#all').textContent = fmt === 'application/pdf' && merge ? 'Als eine PDF sichern' : 'Alle sichern';
+});
 $('#plvl').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   document.querySelectorAll('#plvl button').forEach(x => x.classList.toggle('on', x === b));
@@ -177,12 +194,13 @@ $('#plvl').addEventListener('click', e => {
 });
 $('#dropzone').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#pick').click(); } });
 
-function save(){ try{ localStorage.setItem('fp', JSON.stringify({fmt, plvl, q:$('#q').value, max:$('#max').value})) }catch(e){} }
+function save(){ try{ localStorage.setItem('fp', JSON.stringify({fmt, plvl, merge, q:$('#q').value, max:$('#max').value})) }catch(e){} }
 try{
   const s = JSON.parse(localStorage.getItem('fp')||'null');
   if (s){ $('#q').value = s.q; $('#qv').textContent = s.q+' %'; $('#max').value = s.max;
     const b = document.querySelector(`#fmt [data-v="${s.fmt}"]`); if (b && !b.disabled) b.click();
-    const p = document.querySelector(`#plvl [data-v="${s.plvl}"]`); if (p) p.click(); }
+    const p = document.querySelector(`#plvl [data-v="${s.plvl}"]`); if (p) p.click();
+    if (s.merge === false) document.querySelector('#merge [data-v="0"]').click(); }
 }catch(e){}
 
 $('#pick').addEventListener('change', e => {
@@ -214,25 +232,50 @@ async function convert(it){
   x.imageSmoothingQuality = 'high';
   x.drawImage(src, 0, 0, W, H);
   if (src.close) src.close();
-  const blob = await new Promise(r => c.toBlob(r, fmt, $('#q').value / 100));
+  const asPdf = fmt === 'application/pdf';
+  const blob = await new Promise(r => c.toBlob(r, asPdf ? 'image/jpeg' : fmt, $('#q').value / 100));
   c.width = c.height = 0; // Speicher freigeben (wichtig auf iOS)
   const base = it.file.name.replace(/\.[^.]+$/, '') || 'foto';
-  it.out = new File([blob], `${base}.${ext(fmt)}`, { type: fmt });
+  if (asPdf) {
+    it.jpg = { buf: await blob.arrayBuffer(), W, H };
+    const doc = await imagesToPdf([it.jpg]);
+    it.out = new File([doc], `${base}.pdf`, { type: fmt });
+  } else {
+    it.jpg = null;
+    it.out = new File([blob], `${base}.${ext(fmt)}`, { type: fmt });
+  }
   it.outUrl = URL.createObjectURL(it.out);
   it.dim = `${W}×${H}`;
 }
 
 // ---------- PDF ----------
 let pdfjs = null;
+function loadPdfLib(){
+  if (window.PDFLib) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = 'lib/pdf-lib.min.js';
+    sc.onload = res; sc.onerror = rej; document.head.appendChild(sc);
+  });
+}
+
+// Fotos → PDF: eine Seite pro Foto, im Seitenverhältnis des Fotos, längste Seite = A4 (842 pt)
+async function imagesToPdf(list){
+  await loadPdfLib();
+  const doc = await PDFLib.PDFDocument.create();
+  for (const j of list) {
+    const k = 842 / Math.max(j.W, j.H), w = j.W*k, h = j.H*k;
+    const img = await doc.embedJpg(j.buf);
+    doc.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
+  }
+  return doc.save();
+}
+
 async function loadPdfLibs(){
   if (!pdfjs) {
     pdfjs = await import('./lib/pdfjs/pdf.min.mjs');
     pdfjs.GlobalWorkerOptions.workerSrc = './lib/pdfjs/pdf.worker.min.mjs';
   }
-  if (!window.PDFLib) await new Promise((res, rej) => {
-    const sc = document.createElement('script'); sc.src = 'lib/pdf-lib.min.js';
-    sc.onload = res; sc.onerror = rej; document.head.appendChild(sc);
-  });
+  await loadPdfLib();
 }
 
 async function convertPdf(it){
@@ -300,7 +343,16 @@ async function share(files){
   if (files.length === 1 && files[0].type.startsWith('image/')) { $('#mimg').src = URL.createObjectURL(files[0]); $('#modal').classList.add('on'); return; }
   for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }
 }
-$('#all').addEventListener('click', () => share(items.filter(i => i.out).map(i => i.out)));
+$('#all').addEventListener('click', async () => {
+  const done = items.filter(i => i.out);
+  const jpgs = done.filter(i => i.jpg).map(i => i.jpg);
+  if (merge && jpgs.length > 1) {
+    const bytes = await imagesToPdf(jpgs);
+    const rest = done.filter(i => !i.jpg).map(i => i.out);
+    return share([new File([bytes], `Fotos-${jpgs.length}.pdf`, { type: 'application/pdf' }), ...rest]);
+  }
+  share(done.map(i => i.out));
+});
 $('#mclose').addEventListener('click', () => $('#modal').classList.remove('on'));
 
 $('#list').addEventListener('click', e => {
@@ -328,7 +380,7 @@ function render(){
       right = `<button class="ib" data-i="${i}" data-a="del" aria-label="Entfernen">${icDel}</button>`;
     }
     const th = it.pdf ? (it.thumb ? `<img src="${it.thumb}" alt="">` : '<div class="pdfth">PDF</div>')
-                      : `<img src="${it.out ? it.outUrl : it.url}" alt="">`;
+                      : `<img src="${it.out && !it.jpg ? it.outUrl : it.url}" alt="">`;
     return `<div class="item">${th}<div><div class="nm">${esc(it.out ? it.out.name : it.file.name)}</div><div class="meta">${meta}</div></div>${right}</div>`;
   }).join('');
   const done = items.filter(i => i.out);
@@ -341,7 +393,17 @@ function render(){
   }
 }
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if ('serviceWorker' in navigator) {
+  // Wenn eine neue Version übernimmt: einmal neu laden, damit sie sofort sichtbar ist
+  const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadCtrl && !reloaded && !items.some(i => i.busy)) { reloaded = true; location.reload(); }
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    // iOS startet Home-Bildschirm-Apps oft nur aus dem Hintergrund → beim Zurückkehren nach Updates suchen
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(()=>{}); });
+  }).catch(()=>{});
+}
 }
 </script>
 </body>
