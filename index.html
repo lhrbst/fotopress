@@ -38,12 +38,14 @@ select{font:16px inherit;background:#0c0d0f;color:var(--ink);border:0;border-rad
 input[type=range]{flex:1;accent-color:var(--acc);height:32px}
 .qv{font-variant-numeric:tabular-nums;width:3.2em;text-align:right;color:var(--acc);font-weight:700}
 .hint{color:var(--mute);font-size:13px;margin:8px 4px 0}
+h2{font-size:13px;font-weight:600;color:var(--mute);margin:22px 4px 6px}
+.pdfth{width:64px;height:64px;border-radius:10px;background:#f3f3f1;color:#c0392b;display:grid;place-items:center;font:800 15px/1 inherit}
 .list{margin-top:16px;display:grid;gap:10px}
 .item{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border-radius:16px;padding:10px}
 .item img{width:64px;height:64px;object-fit:cover;border-radius:10px;background:#000}
 .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
 .meta{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
-.save{font-weight:700;color:var(--ok)}
+.save{font-weight:700;color:var(--ok);white-space:nowrap}
 .save.bad{color:#ff8a7a}
 .ib{border:0;background:#2c2e34;color:var(--ink);border-radius:12px;width:44px;height:44px;display:grid;place-items:center}
 .ib svg{width:20px;height:20px}
@@ -69,15 +71,16 @@ button:focus-visible,select:focus-visible,.drop:focus-visible{outline:3px solid 
 <body>
 <main>
   <h1>Foto<span>press</span></h1>
-  <p class="sub">Fotos komprimieren und umwandeln – alles passiert auf deinem iPhone, nichts wird hochgeladen.</p>
+  <p class="sub">Fotos und PDFs komprimieren – alles passiert auf deinem iPhone, nichts wird hochgeladen.</p>
 
   <label class="drop" for="pick" tabindex="0" id="dropzone">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>
-    <b>Fotos auswählen</b>
-    <small>HEIC, JPEG, PNG, WebP … mehrere auf einmal möglich</small>
+    <b>Fotos oder PDFs auswählen</b>
+    <small>HEIC, JPEG, PNG, WebP, PDF … mehrere auf einmal möglich</small>
   </label>
-  <input type="file" id="pick" accept="image/*" multiple>
+  <input type="file" id="pick" accept="image/*,application/pdf,.pdf" multiple>
 
+  <h2>Fotos</h2>
   <div class="panel">
     <div class="row"><label>Format</label>
       <div class="seg" id="fmt">
@@ -104,8 +107,20 @@ button:focus-visible,select:focus-visible,.drop:focus-visible{outline:3px solid 
   </div>
   <p class="hint" id="hint">Längste Seite wird verkleinert. Standortdaten (EXIF) werden automatisch entfernt.</p>
 
+  <h2>PDF</h2>
+  <div class="panel">
+    <div class="row"><label>Stufe</label>
+      <div class="seg" id="plvl">
+        <button data-v="stark">Stark</button>
+        <button data-v="mittel" class="on">Mittel</button>
+        <button data-v="leicht">Leicht</button>
+      </div>
+    </div>
+  </div>
+  <p class="hint" id="phint"></p>
+
   <div class="list" id="list"></div>
-  <p class="empty" id="empty">Noch keine Fotos ausgewählt.</p>
+  <p class="empty" id="empty">Noch nichts ausgewählt.</p>
   <div class="sum" id="sum" hidden><span>Vorher <b id="sb"></b></span><span>Nachher <b id="sa"></b></span><span>Gespart <b id="ss"></b></span></div>
 </main>
 
@@ -124,7 +139,16 @@ button:focus-visible,select:focus-visible,.drop:focus-visible{outline:3px solid 
 {
 const $ = s => document.querySelector(s);
 const MAX_AREA = 16777216; // iOS Safari Canvas-Limit
-let fmt = 'image/jpeg', items = [];
+let fmt = 'image/jpeg', plvl = 'mittel', items = [];
+// PDF-Stufen: Auflösung (dpi) und JPEG-Qualität der neu gerenderten Seiten
+const PDF_LVL = {
+  stark:  { dpi: 96,  q: .5,  txt: 'Stark: 96 dpi – kleinste Datei, für Bildschirm und Mail.' },
+  mittel: { dpi: 130, q: .65, txt: 'Mittel: 130 dpi – gut lesbar, deutlich kleiner.' },
+  leicht: { dpi: 170, q: .8,  txt: 'Leicht: 170 dpi – nah am Original, auch zum Drucken.' }
+};
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+const setHint = () => { $('#phint').textContent = PDF_LVL[plvl].txt + ' Seiten werden als Bilder neu gespeichert – Text ist danach nicht mehr markierbar oder durchsuchbar.'; };
+setHint();
 
 const fmtKB = b => b < 1048576 ? (b/1024).toFixed(0)+' KB' : (b/1048576).toFixed(2).replace('.',',')+' MB';
 const ext = t => ({'image/jpeg':'jpg','image/webp':'webp','image/png':'png'})[t];
@@ -142,26 +166,32 @@ $('#fmt').addEventListener('click', e => {
   document.querySelectorAll('#fmt button').forEach(x => x.classList.toggle('on', x === b));
   fmt = b.dataset.v;
   $('#qrow').style.display = fmt === 'image/png' ? 'none' : '';
-  save(); markDirty();
+  save(); markDirty('img');
 });
-$('#q').addEventListener('input', () => { $('#qv').textContent = $('#q').value + ' %'; save(); markDirty(); });
-$('#max').addEventListener('change', () => { save(); markDirty(); });
+$('#q').addEventListener('input', () => { $('#qv').textContent = $('#q').value + ' %'; save(); markDirty('img'); });
+$('#max').addEventListener('change', () => { save(); markDirty('img'); });
+$('#plvl').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#plvl button').forEach(x => x.classList.toggle('on', x === b));
+  plvl = b.dataset.v; setHint(); save(); markDirty('pdf');
+});
 $('#dropzone').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#pick').click(); } });
 
-function save(){ try{ localStorage.setItem('fp', JSON.stringify({fmt, q:$('#q').value, max:$('#max').value})) }catch(e){} }
+function save(){ try{ localStorage.setItem('fp', JSON.stringify({fmt, plvl, q:$('#q').value, max:$('#max').value})) }catch(e){} }
 try{
   const s = JSON.parse(localStorage.getItem('fp')||'null');
   if (s){ $('#q').value = s.q; $('#qv').textContent = s.q+' %'; $('#max').value = s.max;
-    const b = document.querySelector(`#fmt [data-v="${s.fmt}"]`); if (b && !b.disabled) b.click(); }
+    const b = document.querySelector(`#fmt [data-v="${s.fmt}"]`); if (b && !b.disabled) b.click();
+    const p = document.querySelector(`#plvl [data-v="${s.plvl}"]`); if (p) p.click(); }
 }catch(e){}
 
 $('#pick').addEventListener('change', e => {
-  for (const f of e.target.files) items.push({ file:f, url:URL.createObjectURL(f), out:null, busy:false });
+  for (const f of e.target.files) { const pdf = isPdf(f); items.push({ file:f, pdf, url: pdf ? null : URL.createObjectURL(f), out:null, busy:false }); }
   e.target.value = '';
   render(); $('#run').disabled = !items.length;
 });
 
-function markDirty(){ items.forEach(i => { if (i.out) { URL.revokeObjectURL(i.outUrl); i.out = null; } }); render(); }
+function markDirty(kind){ items.forEach(i => { if (i.out && (kind === 'pdf') === i.pdf) { URL.revokeObjectURL(i.outUrl); i.out = null; } }); render(); }
 
 async function decode(file){
   try { return await createImageBitmap(file, { imageOrientation:'from-image' }); }
@@ -192,12 +222,72 @@ async function convert(it){
   it.dim = `${W}×${H}`;
 }
 
+// ---------- PDF ----------
+let pdfjs = null;
+async function loadPdfLibs(){
+  if (!pdfjs) {
+    pdfjs = await import('./lib/pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = './lib/pdfjs/pdf.worker.min.mjs';
+  }
+  if (!window.PDFLib) await new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = 'lib/pdf-lib.min.js';
+    sc.onload = res; sc.onerror = rej; document.head.appendChild(sc);
+  });
+}
+
+async function convertPdf(it){
+  await loadPdfLibs();
+  const L = PDF_LVL[plvl];
+  const base = new URL('lib/pdfjs/', location.href).href;
+  const task = pdfjs.getDocument({
+    data: new Uint8Array(await it.file.arrayBuffer()),
+    cMapUrl: base + 'cmaps/', cMapPacked: true,
+    standardFontDataUrl: base + 'standard_fonts/', wasmUrl: base + 'wasm/'
+  });
+  const doc = await task.promise;
+  const out = await PDFLib.PDFDocument.create();
+  for (let n = 1; n <= doc.numPages; n++) {
+    it.prog = `Seite ${n}/${doc.numPages}`; render();
+    const page = await doc.getPage(n);
+    const vp1 = page.getViewport({ scale: 1 });           // Seitengröße in pt
+    let sc = L.dpi / 72;
+    if (vp1.width*vp1.height*sc*sc > MAX_AREA/2) sc = Math.sqrt(MAX_AREA/2 / (vp1.width*vp1.height));
+    const vp = page.getViewport({ scale: sc });
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: x, canvas: c, viewport: vp }).promise;
+    if (n === 1) it.thumb = thumbOf(c);
+    const jpg = await new Promise(r => c.toBlob(r, 'image/jpeg', L.q));
+    c.width = c.height = 0; page.cleanup();
+    const img = await out.embedJpg(await jpg.arrayBuffer());
+    out.addPage([vp1.width, vp1.height]).drawImage(img, { x: 0, y: 0, width: vp1.width, height: vp1.height });
+  }
+  await task.destroy();
+  const bytes = await out.save();
+  const name = (it.file.name.replace(/\.pdf$/i, '') || 'dokument') + '-klein.pdf';
+  // Reine Text-PDFs werden durch Rendern größer → dann Original behalten
+  it.same = bytes.length >= it.file.size;
+  it.out = it.same ? it.file : new File([bytes], name, { type: 'application/pdf' });
+  it.dim = `${out.getPageCount()} S.`;
+  it.prog = null;
+}
+
+function thumbOf(c){
+  const t = document.createElement('canvas'), s = 128 / Math.max(c.width, c.height);
+  t.width = Math.round(c.width*s); t.height = Math.round(c.height*s);
+  t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+  return t.toDataURL('image/jpeg', .7);
+}
+
 $('#run').addEventListener('click', async () => {
   $('#run').disabled = true; $('#run').textContent = 'Arbeite …';
   for (const it of items) {
     if (it.out) continue;
     it.busy = true; render();
-    try { await convert(it); } catch(e) { it.err = true; }
+    it.err = false;
+    try { await (it.pdf ? convertPdf(it) : convert(it)); } catch(e) { console.error(e); it.err = true; it.prog = null; }
     it.busy = false; render();
   }
   $('#run').textContent = 'Umwandeln'; $('#run').disabled = false;
@@ -207,7 +297,7 @@ async function share(files){
   if (navigator.canShare && navigator.canShare({ files })) {
     try { await navigator.share({ files }); return; } catch(e) { if (e.name === 'AbortError') return; }
   }
-  if (files.length === 1) { $('#mimg').src = URL.createObjectURL(files[0]); $('#modal').classList.add('on'); return; }
+  if (files.length === 1 && files[0].type.startsWith('image/')) { $('#mimg').src = URL.createObjectURL(files[0]); $('#modal').classList.add('on'); return; }
   for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }
 }
 $('#all').addEventListener('click', () => share(items.filter(i => i.out).map(i => i.out)));
@@ -216,7 +306,7 @@ $('#mclose').addEventListener('click', () => $('#modal').classList.remove('on'))
 $('#list').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const i = +b.dataset.i;
-  if (b.dataset.a === 'del') { URL.revokeObjectURL(items[i].url); items.splice(i, 1); render(); $('#run').disabled = !items.length; }
+  if (b.dataset.a === 'del') { if (items[i].url) URL.revokeObjectURL(items[i].url); items.splice(i, 1); render(); $('#run').disabled = !items.length; }
   else if (items[i].out) share([items[i].out]);
 });
 
@@ -227,16 +317,19 @@ function render(){
   $('#empty').hidden = !!items.length;
   $('#list').innerHTML = items.map((it, i) => {
     let meta = fmtKB(it.file.size), right;
-    if (it.busy) right = '<div class="spin"></div>';
+    if (it.busy) { right = '<div class="spin"></div>'; if (it.prog) meta += ' · ' + it.prog; }
     else if (it.out) {
       const p = Math.round((1 - it.out.size / it.file.size) * 100);
-      meta = `${fmtKB(it.file.size)} → ${fmtKB(it.out.size)} · ${it.dim} · <span class="save ${p<0?'bad':''}">${p>=0?'−':'+'}${Math.abs(p)} %</span>`;
+      meta = it.same ? `${fmtKB(it.file.size)} · ${it.dim} · <span class="save">schon optimal – Original behalten</span>`
+        : `${fmtKB(it.file.size)} → ${fmtKB(it.out.size)} · ${it.dim} · <span class="save ${p<0?'bad':''}">${p>=0?'−':'+'}${Math.abs(p)} %</span>`;
       right = `<button class="ib" data-i="${i}" data-a="share" aria-label="Sichern">${icShare}</button>`;
     } else {
       if (it.err) meta += ' · <span class="save bad">Fehler</span>';
       right = `<button class="ib" data-i="${i}" data-a="del" aria-label="Entfernen">${icDel}</button>`;
     }
-    return `<div class="item"><img src="${it.out ? it.outUrl : it.url}" alt=""><div><div class="nm">${esc(it.out ? it.out.name : it.file.name)}</div><div class="meta">${meta}</div></div>${right}</div>`;
+    const th = it.pdf ? (it.thumb ? `<img src="${it.thumb}" alt="">` : '<div class="pdfth">PDF</div>')
+                      : `<img src="${it.out ? it.outUrl : it.url}" alt="">`;
+    return `<div class="item">${th}<div><div class="nm">${esc(it.out ? it.out.name : it.file.name)}</div><div class="meta">${meta}</div></div>${right}</div>`;
   }).join('');
   const done = items.filter(i => i.out);
   $('#all').disabled = !done.length;
